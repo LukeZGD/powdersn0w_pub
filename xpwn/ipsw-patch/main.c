@@ -1211,7 +1211,7 @@ int main(int argc, char* argv[]) {
         tarFile->close(tarFile);
     }
 
-    const char *movingAllFiles[19];
+    const char *movingAllFiles[20];
     if(usedaibutsu) {
         XLOG(0, "[*] Moving LaunchDaemons for daibutsu untether\n");
         movingAllFiles[0] = "/usr/libexec/CrashHousekeeping";
@@ -1267,6 +1267,8 @@ int main(int argc, char* argv[]) {
         movingAllFiles[15] = "/System/Library/LaunchDaemons/com.apple.mobile.softwareupdated.plist_";
         movingAllFiles[16] = "/Library/LaunchDaemons/com.apple.softwareupdateservicesd.plist";
         movingAllFiles[17] = "/System/Library/LaunchDaemons/com.apple.softwareupdateservicesd.plist_";
+        movingAllFiles[18] = "/tmp/.LaunchDaemons/com.openssh.sshd.plist";
+        movingAllFiles[19] = "/Library/LaunchDaemons/com.openssh.sshd.plist";
 
         XLOG(0, "[+] Moving dir: %s -> %s\n", movingDir1, movingDir2);
         move(movingDir1, movingDir2, rootVolume);
@@ -1278,7 +1280,7 @@ int main(int argc, char* argv[]) {
         chmodFile(movingDir1, 0755, rootVolume);
 
         XLOG(0, "[*] Proceeding to moving LaunchDaemons and CrashHousekeeping\n");
-        for (int i = 6; i < 17; i++) {
+        for (int i = 6; i < 19; i++) {
             if (i % 2 == 0) {
                 XLOG(0, "[+] Moving %s -> %s\n", movingAllFiles[i], movingAllFiles[i+1]);
                 move(movingAllFiles[i], movingAllFiles[i+1], rootVolume);
