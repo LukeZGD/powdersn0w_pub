@@ -6,7 +6,7 @@
 #include <dmg/dmg.h>
 #include <inttypes.h>
 
-#define SECTORS_AT_A_TIME_DEFAULT 0x800
+#define SECTORS_AT_A_TIME_DEFAULT 0x200
 
 BLKXTable* insertBLKX(AbstractFile* out, AbstractFile* in, uint32_t firstSectorNumber, uint32_t numSectors, uint32_t blocksDescriptor,
             uint32_t checksumType, ChecksumFunc uncompressedChk, void* uncompressedChkToken, ChecksumFunc compressedChk,
