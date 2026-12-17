@@ -1,5 +1,8 @@
 name: Compile ipsw
 on: [push]
+permissions:
+  contents: write
+
 jobs:
   xpwn-linux:
     strategy:
@@ -42,3 +45,87 @@ jobs:
           gh release edit latest \
             --title "Latest" \
             --target ${{ github.sha }} -R ${{ github.repository }}
+
+  xpwn-macos:
+    name: macos
+    runs-on: ubuntu-24.04
+    env:
+      SDK_URL: https://github.com/phracker/MacOSX-SDKs/releases/download/11.3/MacOSX11.3.sdk.tar.xz
+      SDK_SHA256: cd4f08a75577145b8f05245a2975f7c81401d75e9535dcffbb879ee1deefcbf4
+      OPENSSL_URL: https://www.openssl.org/source/openssl-1.1.1w.tar.gz
+      OPENSSL_SHA256: cf3098950cb4d853ad95c0841f1f9c6d3dc102dccfcacd521d93925208b76ac8
+      LIBPNG_URL: https://download.sourceforge.net/libpng/libpng-1.6.50.tar.gz
+      LIBPNG_SHA256: 708f4398f996325819936d447f982e0db90b6b8212b7507e7672ea232210949a
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y clang lld llvm cmake
+
+      - name: Fetch macOS SDK and libraries
+        run: |
+          curl -fsSL -o sdk.tar.xz "$SDK_URL"
+          curl -fsSL -o openssl.tar.gz "$OPENSSL_URL"
+          curl -fsSL -o libpng.tar.gz "$LIBPNG_URL"
+          sha256sum -c - <<< "$SDK_SHA256  sdk.tar.xz
+          $OPENSSL_SHA256  openssl.tar.gz
+          $LIBPNG_SHA256  libpng.tar.gz"
+          tar -xf sdk.tar.xz
+
+      - name: Cross-compile
+        run: |
+          llvm=$(ls -d /usr/lib/llvm-*/bin | sort -V | tail -1)
+          sdk=$PWD/MacOSX11.3.sdk
+          lld="-fuse-ld=lld -Wno-unused-command-line-argument"
+          export AR=$llvm/llvm-ar RANLIB=$llvm/llvm-ranlib
+          for target in x86_64-apple-macos10.11 arm64-apple-macos11.0; do
+            arch=${target%%-*}
+            prefix=$PWD/deps-$arch
+            CC="$llvm/clang -target $target -isysroot $sdk"
+
+            mkdir -p build-$arch
+            tar -xf openssl.tar.gz -C build-$arch
+            (cd build-$arch/openssl-*
+              ./Configure darwin64-$arch-cc no-shared no-tests no-asm --prefix=$prefix --openssldir=$prefix/ssl CC="$CC"
+              make -j$(nproc) build_libs
+              make install_dev)
+
+            tar -xf libpng.tar.gz -C build-$arch
+            (cd build-$arch/libpng-*
+              ./configure --host=$arch-apple-darwin --disable-shared --prefix=$prefix CC="$CC" LDFLAGS="-fuse-ld=lld"
+              make -j$(nproc)
+              make install)
+
+            cmake -S xpwn -B build-$arch/xpwn -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+              -DCMAKE_SYSTEM_NAME=Darwin -DCMAKE_OSX_SYSROOT=$sdk \
+              -DCMAKE_OSX_ARCHITECTURES=$arch -DCMAKE_OSX_DEPLOYMENT_TARGET=${target##*macos} \
+              -DCMAKE_C_COMPILER=$llvm/clang -DCMAKE_C_COMPILER_TARGET=$target \
+              -DCMAKE_CXX_COMPILER=$llvm/clang++ -DCMAKE_CXX_COMPILER_TARGET=$target \
+              -DCMAKE_C_FLAGS="$lld" -DCMAKE_CXX_FLAGS="$lld" -DCMAKE_AR=$AR -DCMAKE_RANLIB=$RANLIB \
+              -DCMAKE_FIND_ROOT_PATH="$prefix;$sdk" -DCMAKE_FIND_ROOT_PATH_MODE_PROGRAM=NEVER \
+              -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY \
+              -DOPENSSL_ROOT_DIR=$prefix -DOPENSSL_USE_STATIC_LIBS=ON \
+              -DPNG_LIBRARY=$prefix/lib/libpng16.a -DPNG_PNG_INCLUDE_DIR=$prefix/include
+            make -C build-$arch/xpwn -j$(nproc) ipsw validate ticket
+          done
+          mkdir bin
+          $llvm/llvm-lipo -create build-x86_64/xpwn/ipsw-patch/ipsw build-arm64/xpwn/ipsw-patch/ipsw -output bin/powdersn0w
+          for tool in ticket validate; do
+            $llvm/llvm-lipo -create build-x86_64/xpwn/ipsw-patch/$tool build-arm64/xpwn/ipsw-patch/$tool -output bin/$tool
+          done
+
+      - name: Zip files
+        run: zip -r powdersn0w_macos.zip bin/
+
+      - name: Update latest release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view latest -R ${{ github.repository }} >/dev/null 2>&1 ||
+            gh release create latest --title "Latest" --notes "" -R ${{ github.repository }} ||
+            gh release view latest -R ${{ github.repository }} >/dev/null
+
+          gh release upload latest \
+            powdersn0w_macos.zip \
+            --clobber -R ${{ github.repository }}
