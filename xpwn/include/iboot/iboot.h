@@ -22,7 +22,7 @@
 
 #define DEFAULT_BOOTARGS    ""
 #define CSBYPASS_BOOTARGS   "cs_enforcement_disable=1 amfi_get_out_of_my_way=1 amfi=0xff"
-#define RAMDISK_BOOT        "-progress rd=md0 nand-enable-reformat=1"
+#define RAMDISK_BOOT        "-progress rd=md0 nand-enable-reformat=1 serial=3"
 #define MAX_BOOTARGS_LEN    128
 
 int patchiBoot(AbstractFile* inFile, AbstractFile* outFile, const char* customBootArgs, uint32_t debugFlags);
