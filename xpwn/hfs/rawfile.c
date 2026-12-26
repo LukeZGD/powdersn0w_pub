@@ -356,17 +356,21 @@ int writeExtents(RawFile* rawFile) {
     HFSPlusExtentKey extentKey;
     HFSPlusExtentDescriptor descriptor[8];
     HFSPlusForkData* forkData;
+    uint32_t logicalBlock;
+    uint32_t recordStart;
     
     removeExtents(rawFile);
     
     forkData = rawFile->forkData;
     currentExtent = 0;
     extent = rawFile->extents;
+    logicalBlock = 0;
     
     memset(forkData->extents, 0, sizeof(HFSPlusExtentRecord));
     while(extent != NULL && currentExtent < 8) {
         ((HFSPlusExtentDescriptor*)forkData->extents)[currentExtent].startBlock = extent->startBlock;
         ((HFSPlusExtentDescriptor*)forkData->extents)[currentExtent].blockCount = extent->blockCount;
+        logicalBlock += extent->blockCount;
         extent = extent->next;
         currentExtent++;
     }
@@ -377,27 +381,31 @@ int writeExtents(RawFile* rawFile) {
         extentKey.pad = 0;
         extentKey.fileID = rawFile->id;
         
+        // overflow records are keyed by fork-relative block, and addToBTree stores data verbatim (disk byte order)
         currentExtent = 0;
+        recordStart = logicalBlock;
+        memset(descriptor, 0, sizeof(HFSPlusExtentRecord));
         
         while(extent != NULL) {
-            if(currentExtent == 0) {
-                memset(descriptor, 0, sizeof(HFSPlusExtentRecord));
-            }
-            
             if(currentExtent == 8) {
-                extentKey.startBlock = descriptor[0].startBlock;
+                extentKey.startBlock = recordStart;
+                flipExtentRecord((HFSPlusExtentRecord*)descriptor);
                 addToBTree(rawFile->volume->extentsTree, (BTKey*)(&extentKey), sizeof(HFSPlusExtentRecord), (unsigned char *)(&(descriptor[0])));
                 currentExtent = 0;
+                recordStart = logicalBlock;
+                memset(descriptor, 0, sizeof(HFSPlusExtentRecord));
             }
             
             descriptor[currentExtent].startBlock = extent->startBlock;
             descriptor[currentExtent].blockCount = extent->blockCount;
             
+            logicalBlock += extent->blockCount;
             currentExtent++;
             extent = extent->next;
         }
         
-        extentKey.startBlock = descriptor[0].startBlock;
+        extentKey.startBlock = recordStart;
+        flipExtentRecord((HFSPlusExtentRecord*)descriptor);
         addToBTree(rawFile->volume->extentsTree, (BTKey*)(&extentKey), sizeof(HFSPlusExtentRecord), (unsigned char *)(&(descriptor[0])));
     }
     

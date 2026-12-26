@@ -1048,7 +1048,7 @@ int main(int argc, char* argv[]) {
         }
     }
 
-    char hasUntether;
+    char hasUntether = FALSE;
     const char *untetherPath;
     AbstractFile* untetherFile;
     StringValue* untetherValue;
